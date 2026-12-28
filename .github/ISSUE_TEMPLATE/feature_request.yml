@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an improvement to MZGram for Android.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not share your phone number, login codes, private messages, or session files.
+
+        Можна також писати українською.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this feature solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should the feature work?
+    validations:
+      required: true
