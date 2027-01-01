@@ -4,7 +4,8 @@
 Runs inside the build workflow, before Gradle compiles resources.
 Only visible brand text is changed. Resource names stay the same, so the
 manifest reference @string/MZGram keeps working.
-Also raises the account limit to 6 (Java and native side).
+Also raises the account limit to 6 (Java and native side), points the
+brand and update checker to this fork, and hooks the remote settings class.
 """
 import glob
 import re
@@ -43,6 +44,17 @@ def rebrand_xml(path):
     return changed
 
 
+def replace_once(path, old, new):
+    with open(path, "r", encoding="utf-8") as f:
+        s = f.read()
+    if old not in s:
+        raise SystemExit(f"patch target not found in {path}: {old[:60]}")
+    if s.count(old) != 1:
+        raise SystemExit(f"patch target not unique in {path}: {old[:60]}")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(s.replace(old, new, 1))
+
+
 def set_account_limit():
     """Six accounts for everyone: Java constant, default count and native side."""
     p = "TMessagesProj/src/main/java/org/telegram/messenger/UserConfig.java"
@@ -66,6 +78,32 @@ def set_account_limit():
     print("Account limit set to 6 (Java + native)")
 
 
+def patch_code_branding():
+    """In-code brand name, fork links and the remote settings hook."""
+    replace_once(
+        "TMessagesProj/src/main/java/org/telegram/messenger/mzgram/MZGramBranding.java",
+        'public static final String APP_NAME = "MZGram";',
+        'public static final String APP_NAME = "BDtel";',
+    )
+    replace_once(
+        "TMessagesProj/src/main/java/org/telegram/messenger/mzgram/MZGramBranding.java",
+        'REPOSITORY_URL = "https://github.com/dmytrokurochkin/MZGram-Android";',
+        'REPOSITORY_URL = "https://github.com/behnamk8787-ship-it/MZGram-Android";',
+    )
+    replace_once(
+        "TMessagesProj/src/main/java/org/telegram/messenger/mzgram/MZGramUpdateChecker.java",
+        'public static final String REPOSITORY = "dmytrokurochkin/MZGram-Android";',
+        'public static final String REPOSITORY = "behnamk8787-ship-it/MZGram-Android";',
+    )
+    replace_once(
+        "TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java",
+        "        ProxyRotationController.init();\n",
+        "        ProxyRotationController.init();\n"
+        "        org.telegram.messenger.mzgram.BDtelRemote.refresh();\n",
+    )
+    print("Code branding patched (APP_NAME, links, remote hook)")
+
+
 def main():
     files = sorted(glob.glob(f"{ROOT}/values*/mzgram_strings.xml"))
     if not files:
@@ -79,6 +117,7 @@ def main():
         raise SystemExit("Nothing was rebranded; brand script did nothing")
     print(f"Branding done: {total} lines")
     set_account_limit()
+    patch_code_branding()
 
 
 if __name__ == "__main__":
