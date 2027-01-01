@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>BDtel — پنل مدیریت</title>
 <style>
   :root { --navy:#0a1628; --navy2:#16325a; --gold:#e8b84b; --text:#eef2f7; --muted:#9fb0c7; --ok:#3ecf8e; --err:#ff6b6b; }
@@ -22,6 +23,7 @@
   .row { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:14px; }
   .row input { width:18px; height:18px; accent-color: var(--gold); }
   button { border:0; border-radius:10px; padding:11px 18px; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
   .primary { background:var(--gold); color:var(--navy); }
   .ghost { background:rgba(255,255,255,.1); color:var(--text); }
   .buttons { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
@@ -38,11 +40,11 @@
   <div><h1>BDtel</h1><small>پنل مدیریت نسخه‌ی اختصاصی</small></div>
 </header>
 <main>
-  <div class="card">
-    <h2>۱) ورود با توکن گیت‌هاب</h2>
-    <p class="hint">یک توکن با دسترسی «Contents: Read and write» فقط برای مخزن BDtel بسازید و این‌جا بگذارید. توکن فقط در همین مرورگر ذخیره می‌شود و جایی فرستاده نمی‌شود.</p>
-    <label for="token">توکن گیت‌هاب</label>
-    <input id="token" type="password" autocomplete="off" placeholder="github_pat_...">
+  <div class="card" id="loginCard">
+    <h2>ورود با رمز</h2>
+    <p class="hint">رمز مدیریت را وارد کنید. رمز فقط در همین مرورگر بررسی می‌شود و ذخیره نمی‌شود.</p>
+    <label for="password">رمز</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
     <div class="buttons">
       <button class="primary" id="login">ورود و بارگذاری تنظیمات</button>
       <button class="ghost hidden" id="logout">خروج</button>
@@ -51,7 +53,7 @@
   </div>
 
   <div class="card hidden" id="editor">
-    <h2>۲) تنظیمات برنامه</h2>
+    <h2>تنظیمات برنامه</h2>
     <label for="deletedMark">علامت پیام حذف‌شده (متن یا ایموجی)</label>
     <input id="deletedMark" type="text" maxlength="20">
     <label for="editedMark">علامت پیام ویرایش‌شده</label>
@@ -63,6 +65,7 @@
     <div class="buttons">
       <button class="primary" id="save">ذخیره در گیت‌هاب</button>
       <button class="ghost" id="reload">بارگذاری مجدد</button>
+      <button class="ghost hidden" id="logout2">خروج</button>
     </div>
     <div id="saveStatus" style="margin-top:12px;font-size:13px;min-height:20px"></div>
   </div>
@@ -84,7 +87,10 @@
   var cfgUrl = 'https://' + OWNER + '.github.io/' + REPO + '/config/bdtel.json';
   document.getElementById('configUrl').textContent = cfgUrl;
 
-  var token = localStorage.getItem('bdtel_gh_token') || '';
+  // رمز به‌صورت محلی بررسی می‌شود: با رمز درست کلید باز می‌شود و توکن داخل حافظه‌ی صفحه رمزگشایی می‌گردد.
+  var BLOB = {"v":1,"it":600000,"s":"q4eT4NnatEHYv4cOWK0e+w==","n":"hmTVxk4ybpyaWaOK","c":"bsQ8lMklVKFnwnDkR7f7w3l+A3DxuUOdBWpU9eEshXC8Rm3GCB0FzVoEYZA/cF0aM1wIC9WrHtg="};
+
+  var token = '';
   var fileSha = null;
 
   function $(id) { return document.getElementById(id); }
@@ -100,6 +106,28 @@
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new TextDecoder().decode(bytes);
   }
+  function fromB64(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function unlock(password) {
+    var enc = new TextEncoder();
+    var salt = fromB64(BLOB.s);
+    var iv = fromB64(BLOB.n);
+    var ct = fromB64(BLOB.c);
+    return crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey'])
+      .then(function (base) {
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: BLOB.it, hash: 'SHA-256' },
+          base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      })
+      .then(function (key) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct); })
+      .then(function (buf) { return new TextDecoder().decode(buf); });
+  }
+
   function api(method, path, body) {
     return fetch(API + path, {
       method: method,
@@ -121,6 +149,7 @@
   function showEditor(show) {
     $('editor').classList.toggle('hidden', !show);
     $('logout').classList.toggle('hidden', !show);
+    $('logout2').classList.toggle('hidden', !show);
   }
 
   function fill(json) {
@@ -143,25 +172,44 @@
       })
       .catch(function (e) {
         showEditor(false);
-        setStatus($('status'), 'خطا: ' + e.message + ' — توکن را بررسی کنید.', 'err');
+        setStatus($('status'), 'خطا: ' + e.message, 'err');
       });
   }
 
   $('login').addEventListener('click', function () {
-    var v = $('token').value.trim();
-    if (!v) { setStatus($('status'), 'توکن را وارد کنید.', 'err'); return; }
-    token = v;
-    localStorage.setItem('bdtel_gh_token', token);
-    $('token').value = '';
-    load();
+    var pw = $('password').value;
+    if (!pw) { setStatus($('status'), 'رمز را وارد کنید.', 'err'); return; }
+    $('login').disabled = true;
+    setStatus($('status'), 'در حال بررسی رمز...', '');
+    unlock(pw)
+      .then(function (t) {
+        $('login').disabled = false;
+        $('password').value = '';
+        token = t;
+        try { sessionStorage.setItem('bdtel_session', token); } catch (e) {}
+        load();
+      })
+      .catch(function () {
+        $('login').disabled = false;
+        $('password').value = '';
+        showEditor(false);
+        setStatus($('status'), 'رمز اشتباه است.', 'err');
+      });
   });
 
-  $('logout').addEventListener('click', function () {
-    localStorage.removeItem('bdtel_gh_token');
+  $('password').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('login').click();
+  });
+
+  function logout() {
     token = ''; fileSha = null;
+    try { sessionStorage.removeItem('bdtel_session'); } catch (e) {}
     showEditor(false);
     setStatus($('status'), 'خارج شدید.', '');
-  });
+    setStatus($('saveStatus'), '', '');
+  }
+  $('logout').addEventListener('click', logout);
+  $('logout2').addEventListener('click', logout);
 
   $('reload').addEventListener('click', load);
 
@@ -193,9 +241,12 @@
       });
   });
 
-  if (token) {
-    load();
-  }
+  // پاک کردن توکن قدیمی که نسخه‌ی قبلی پنل در مرورگر ذخیره کرده بود
+  try { localStorage.removeItem('bdtel_gh_token'); } catch (e) {}
+
+  var saved = '';
+  try { saved = sessionStorage.getItem('bdtel_session') || ''; } catch (e) {}
+  if (saved) { token = saved; load(); }
 })();
 </script>
 </body>
