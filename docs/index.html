@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDtel — پنل مدیریت</title>
+<style>
+  :root { --navy:#0a1628; --navy2:#16325a; --gold:#e8b84b; --text:#eef2f7; --muted:#9fb0c7; --ok:#3ecf8e; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Tahoma, sans-serif; background: linear-gradient(160deg, var(--navy) 0%, var(--navy2) 100%); color: var(--text); min-height:100vh; }
+  header { display:flex; align-items:center; gap:12px; padding:18px 16px; border-bottom:1px solid rgba(255,255,255,.08); }
+  .logo { width:42px; height:42px; border-radius:12px; background:var(--gold); display:flex; align-items:center; justify-content:center; color:var(--navy); font-weight:800; font-size:18px; }
+  h1 { font-size:18px; margin:0; }
+  header small { color:var(--muted); font-size:12px; display:block; }
+  main { max-width:720px; margin:0 auto; padding:16px 16px 48px; }
+  .card { background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 12px; color:var(--gold); }
+  label { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; }
+  input[type=text], textarea { width:100%; padding:11px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.18); background:rgba(0,0,0,.25); color:var(--text); font:inherit; font-size:14px; }
+  textarea { min-height:80px; resize:vertical; }
+  input[type=password] { width:100%; padding:11px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.18); background:rgba(0,0,0,.25); color:var(--text); font:inherit; font-size:14px; direction:ltr; }
+  .row { display:flex; align-items:center; gap:10px; margin:12px 0; font-size:14px; }
+  .row input { width:18px; height:18px; accent-color: var(--gold); }
+  button { border:0; border-radius:10px; padding:11px 18px; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+  .primary { background:var(--gold); color:var(--navy); }
+  .ghost { background:rgba(255,255,255,.1); color:var(--text); }
+  .buttons { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  #status { margin-top:12px; font-size:13px; min-height:20px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  code { direction:ltr; display:inline-block; background:rgba(0,0,0,.3); padding:2px 6px; border-radius:6px; font-size:12px; word-break:break-all; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.9; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">BD</div>
+  <div><h1>BDtel</h1><small>پنل مدیریت نسخه‌ی اختصاصی</small></div>
+</header>
+<main>
+  <div class="card">
+    <h2>۱) ورود با توکن گیت‌هاب</h2>
+    <p class="hint">یک توکن با دسترسی «Contents: Read and write» فقط برای مخزن BDtel بسازید و این‌جا بگذارید. توکن فقط در همین مرورگر ذخیره می‌شود و جایی فرستاده نمی‌شود.</p>
+    <label for="token">توکن گیت‌هاب</label>
+    <input id="token" type="password" autocomplete="off" placeholder="github_pat_...">
+    <div class="buttons">
+      <button class="primary" id="login">ورود و بارگذاری تنظیمات</button>
+      <button class="ghost hidden" id="logout">خروج</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div class="card hidden" id="editor">
+    <h2>۲) تنظیمات برنامه</h2>
+    <label for="deletedMark">علامت پیام حذف‌شده (متن یا ایموجی)</label>
+    <input id="deletedMark" type="text" maxlength="20">
+    <label for="editedMark">علامت پیام ویرایش‌شده</label>
+    <input id="editedMark" type="text" maxlength="20">
+    <div class="row"><input id="ghostMode" type="checkbox"><span>حالت روح پیش‌فرض روشن باشد (مخفی شدن آنلاین و تایپ)</span></div>
+    <div class="row"><input id="saveDeleted" type="checkbox"><span>پیام‌های حذف‌شده نگه داشته شوند</span></div>
+    <label for="notice">پیام اطلاع‌رسانی به کاربر (یک بار در برنامه نشان داده می‌شود؛ خالی = بدون پیام)</label>
+    <textarea id="notice" maxlength="300"></textarea>
+    <div class="buttons">
+      <button class="primary" id="save">ذخیره در گیت‌هاب</button>
+      <button class="ghost" id="reload">بارگذاری مجدد</button>
+    </div>
+    <div id="saveStatus" style="margin-top:12px;font-size:13px;min-height:20px"></div>
+  </div>
+
+  <div class="card">
+    <h2>آدرس تنظیمات برنامه</h2>
+    <p class="hint">برنامه‌ی BDtel هنگام باز شدن این آدرس را می‌خواند:<br><code id="configUrl"></code></p>
+    <p class="hint">تغییرات پس از ذخیره، حداکثر تا ۱۰ دقیقه بعد (زمان کش گیت‌هاب) در برنامه اعمال می‌شوند.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var OWNER = 'behnamk8787-ship-it';
+  var REPO = 'MZGram-Android';
+  var BRANCH = 'bnamgram';
+  var PATH = 'docs/config/bdtel.json';
+  var API = 'https://api.github.com';
+  var cfgUrl = 'https://' + OWNER + '.github.io/' + REPO + '/config/bdtel.json';
+  document.getElementById('configUrl').textContent = cfgUrl;
+
+  var token = localStorage.getItem('bdtel_gh_token') || '';
+  var fileSha = null;
+
+  function $(id) { return document.getElementById(id); }
+  function setStatus(el, msg, cls) { el.textContent = msg; el.className = cls || ''; }
+  function b64encode(str) {
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    var bin = atob(b64.replace(/\s/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function api(method, path, body) {
+    return fetch(API + path, {
+      method: method,
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var data = t ? JSON.parse(t) : null;
+        if (!r.ok) throw new Error((data && data.message) || ('HTTP ' + r.status));
+        return data;
+      });
+    });
+  }
+
+  function showEditor(show) {
+    $('editor').classList.toggle('hidden', !show);
+    $('logout').classList.toggle('hidden', !show);
+  }
+
+  function fill(json) {
+    $('deletedMark').value = json.deleted_mark || '';
+    $('editedMark').value = json.edited_mark || '';
+    $('ghostMode').checked = !!json.ghost_mode;
+    $('saveDeleted').checked = json.save_deleted !== false;
+    $('notice').value = json.notice || '';
+  }
+
+  function load() {
+    setStatus($('status'), 'در حال بارگذاری...', '');
+    api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH)
+      .then(function (res) {
+        fileSha = res.sha;
+        var json = JSON.parse(b64decode(res.content));
+        fill(json);
+        showEditor(true);
+        setStatus($('status'), 'وارد شدید. تنظیمات فعلی بارگذاری شد.', 'ok');
+      })
+      .catch(function (e) {
+        showEditor(false);
+        setStatus($('status'), 'خطا: ' + e.message + ' — توکن را بررسی کنید.', 'err');
+      });
+  }
+
+  $('login').addEventListener('click', function () {
+    var v = $('token').value.trim();
+    if (!v) { setStatus($('status'), 'توکن را وارد کنید.', 'err'); return; }
+    token = v;
+    localStorage.setItem('bdtel_gh_token', token);
+    $('token').value = '';
+    load();
+  });
+
+  $('logout').addEventListener('click', function () {
+    localStorage.removeItem('bdtel_gh_token');
+    token = ''; fileSha = null;
+    showEditor(false);
+    setStatus($('status'), 'خارج شدید.', '');
+  });
+
+  $('reload').addEventListener('click', load);
+
+  $('save').addEventListener('click', function () {
+    var json = {
+      deleted_mark: $('deletedMark').value,
+      edited_mark: $('editedMark').value,
+      ghost_mode: $('ghostMode').checked,
+      save_deleted: $('saveDeleted').checked,
+      notice: $('notice').value
+    };
+    var st = $('saveStatus');
+    setStatus(st, 'در حال ذخیره...', '');
+    // fetch the latest sha first so saving never overwrites other edits blindly
+    api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH)
+      .then(function (res) {
+        return api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, {
+          message: 'BDtel admin: update settings',
+          content: b64encode(JSON.stringify(json, null, 2) + '\n'),
+          sha: res.sha,
+          branch: BRANCH
+        });
+      })
+      .then(function () {
+        setStatus(st, 'ذخیره شد ✓ (تا ۱۰ دقیقه بعد در برنامه اعمال می‌شود)', 'ok');
+      })
+      .catch(function (e) {
+        setStatus(st, 'خطا: ' + e.message, 'err');
+      });
+  });
+
+  if (token) {
+    load();
+  }
+})();
+</script>
+</body>
+</html>
