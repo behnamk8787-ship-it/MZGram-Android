@@ -1,0 +1,89 @@
+name: BnamGram Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name shown in the app'
+        default: '1.0.0'
+        required: false
+      version_code:
+        description: 'Version code base (result = base * 10 + 9)'
+        default: '9001'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build BnamGram APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source.
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK.
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK.
+        uses: android-actions/setup-android@v4.0.4
+
+      - name: Accept Android SDK licenses.
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Install NDK and CMake.
+        run: sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Apply API credentials and BnamGram branding.
+        env:
+          API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/bnamgram_brand.py
+          BUILD_VARS=TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java
+          if [ -n "${API_ID:-}" ] && [ -n "${API_HASH:-}" ]; then
+            sed -i "s/public static int APP_ID = [0-9]*;/public static int APP_ID = $API_ID;/" "$BUILD_VARS"
+            sed -i "s/public static String APP_HASH = \"[0-9a-fA-F]*\";/public static String APP_HASH = \"$API_HASH\";/" "$BUILD_VARS"
+            echo "API credentials applied."
+          else
+            echo "::error::TELEGRAM_API_ID or TELEGRAM_API_HASH secret is missing."
+            exit 1
+          fi
+          grep -n "APP_ID\|APP_HASH" "$BUILD_VARS" | head -2 || true
+
+      - name: Build arm64 APK.
+        env:
+          CODE: ${{ inputs.version_code }}
+          NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          sed -i 's/abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"/abiFilters "arm64-v8a"/' TMessagesProj_AppStandalone/build.gradle
+          grep -n 'abiFilters' TMessagesProj_AppStandalone/build.gradle
+          ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone --console=plain --no-daemon \
+            -PAPP_VERSION_CODE="$CODE" -PAPP_VERSION_NAME="$NAME"
+
+      - name: Collect and verify the APK.
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          APK=$(find TMessagesProj_AppStandalone/build/outputs -name '*.apk' | head -1)
+          echo "APK: $APK"
+          cp "$APK" artifact/BnamGram.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs artifact/BnamGram.apk || true
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging artifact/BnamGram.apk | head -3
+          ls -lh artifact/
+
+      - name: Upload APK artifact.
+        uses: actions/upload-artifact@v4
+        with:
+          name: BnamGram-APK
+          path: artifact/BnamGram.apk
+          if-no-files-found: error
+          retention-days: 30
